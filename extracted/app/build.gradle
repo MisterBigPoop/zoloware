@@ -1,0 +1,44 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.bycmd.launcher'
+    compileSdk 35
+    ndkVersion '27.2.12479018'
+
+    defaultConfig {
+        applicationId 'com.bycmd.launcher'
+        minSdk 23
+        targetSdk 28
+        versionCode 1
+        versionName '1.0.0'
+    }
+}
+
+def ndkBuild = android.ndkDirectory.toString() + '/ndk-build'
+def nativeOut = layout.buildDirectory.dir('native').get().asFile
+def nativeLibs = layout.buildDirectory.dir('native-libs').get().asFile
+def buildNative = tasks.register('buildNativeOverlay', Exec) {
+    inputs.files(fileTree('../src'), fileTree('../includes'), fileTree('../jni'))
+    outputs.file(new File(nativeLibs, 'arm64-v8a/goga.sh'))
+    doFirst {
+        nativeOut.mkdirs()
+        nativeLibs.mkdirs()
+    }
+    commandLine ndkBuild, '-C', projectDir.parentFile.absolutePath,
+        'NDK_PROJECT_PATH=.',
+        'APP_BUILD_SCRIPT=jni/Android.mk',
+        'NDK_APPLICATION_MK=jni/Application.mk',
+        "NDK_OUT=${nativeOut.absolutePath}",
+        "NDK_LIBS_OUT=${nativeLibs.absolutePath}"
+}
+def stageNative = tasks.register('stageNativeOverlay', Copy) {
+    dependsOn buildNative
+    from(new File(nativeLibs, 'arm64-v8a/goga.sh'))
+    into layout.projectDirectory.dir('src/main/assets/bin')
+    rename { 'bycmd' }
+}
+tasks.configureEach { t ->
+    if (t.name == 'mergeDebugAssets' || t.name == 'mergeReleaseAssets') {
+        t.dependsOn stageNative
+    }
+}
